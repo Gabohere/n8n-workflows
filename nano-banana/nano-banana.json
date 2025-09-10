@@ -1,0 +1,140 @@
+{
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "generate-video-from-images",
+          "responseMode": "responseNode",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          -464,
+          -96
+        ],
+        "id": "d4931593-34a5-4f4f-9d4b-31cd959649fb",
+        "name": "Webhook - Receive Multiple Images",
+        "webhookId": "e728ce8e-1868-4af0-b099-e3a6a83d8b89"
+      },
+      {
+        "parameters": {
+          "jsCode": "// Mejorado: Control explícito del orden de imágenes\nconst binary = items[0].binary;\nconst result = {\n  json: { ...items[0].json },\n  binary: {}\n};\n\n// Buscar específicamente las imágenes esperadas\nconst dressImage = binary.dress || binary.image1 || binary.file1;\nconst modelImage = binary.model || binary.image2 || binary.file2;\n\nif (!dressImage || !modelImage) {\n  throw new Error('Se requieren exactamente 2 imágenes: \"dress\" y \"model\" (o image1/image2)');\n}\n\nfunction ensureBase64(data, mimeType) {\n  if (typeof data === 'string') return data;\n  if (data instanceof Buffer) return data.toString('base64');\n  if (data instanceof Uint8Array) return Buffer.from(data).toString('base64');\n  if (data instanceof ArrayBuffer) return Buffer.from(data).toString('base64');\n  if (data && data.data) return ensureBase64(data.data, mimeType);\n  throw new Error('Formato de datos no soportado');\n}\n\n// Procesar imágenes en orden específico\nresult.json.dressImage = {\n  base64: ensureBase64(dressImage.data || dressImage, dressImage.mimeType),\n  mimeType: dressImage.mimeType || 'image/png',\n  fileName: dressImage.fileName || 'dress'\n};\n\nresult.json.modelImage = {\n  base64: ensureBase64(modelImage.data || modelImage, modelImage.mimeType),\n  mimeType: modelImage.mimeType || 'image/png',\n  fileName: modelImage.fileName || 'model'\n};\n\n// Para compatibilidad con el request HTTP\nresult.json.images = [result.json.dressImage, result.json.modelImage];\n\nresult.json.success = true;\nresult.json.message = 'Imágenes procesadas correctamente - Dress: imagen 1, Model: imagen 2';\n\nreturn [result];"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -224,
+          -96
+        ],
+        "id": "7cdd6ef9-99e8-4cff-9f11-43fe4a8ede5a",
+        "name": "Process Two Images"
+      },
+      {
+        "parameters": {
+          "respondWith": "binary",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.4,
+        "position": [
+          496,
+          -96
+        ],
+        "id": "cecd0afb-f64b-46fa-8143-fe17f953c19d",
+        "name": "Respond to Webhook"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "x-goog-api-key",
+                "value": "cambiar_token"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"contents\": [\n    {\n      \"parts\": [\n        {\n          \"text\": \"Create a new image by combining the elements from the provided images. Take the [DRESS/CLOTHING] from the first image and place it on the [PERSON] from the second image. The final image should be a [PROFESSIONAL E-COMMERCE FASHION PHOTO with natural lighting and realistic fit].\"\n        },\n        {\n          \"inlineData\": {\n            \"mimeType\": \"image/jpeg\",\n            \"data\": \"{{ $json.images[0].base64 }}\"\n          }\n        },\n        {\n          \"inlineData\": {\n            \"mimeType\": \"image/jpeg\", \n            \"data\": \"{{ $json.images[1].base64 }}\"\n          }\n        }\n      ]\n    }\n  ]\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          48,
+          -96
+        ],
+        "id": "e4263b2e-e842-4b22-898a-125b13a9b4fa",
+        "name": "HTTP Request1"
+      },
+      {
+        "parameters": {
+          "operation": "toBinary",
+          "sourceProperty": "candidates[0].content.parts[1].inlineData.data",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.convertToFile",
+        "typeVersion": 1.1,
+        "position": [
+          288,
+          -96
+        ],
+        "id": "f35bed67-a3a7-45c6-be8e-258592075218",
+        "name": "Convert to File"
+      }
+    ],
+    "connections": {
+      "Webhook - Receive Multiple Images": {
+        "main": [
+          [
+            {
+              "node": "Process Two Images",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Process Two Images": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Request1": {
+        "main": [
+          [
+            {
+              "node": "Convert to File",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Convert to File": {
+        "main": [
+          [
+            {
+              "node": "Respond to Webhook",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "pinData": {},
+    "meta": {
+      "instanceId": "725712970105121dddf982909132d7317c70959e4fbd3b91002990ea07c2cad2"
+    }
+  }
